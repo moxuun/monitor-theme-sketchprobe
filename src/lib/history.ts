@@ -26,41 +26,75 @@ export type MetricRow = {
   minutes?: number
 }
 
+export type PingRow = {
+  task_id: number
+  /** Seconds since the epoch. */
+  ts: number
+  /** Median round trip in ms, null when every probe in the bucket timed out. */
+  latency: number | null
+  /** Min/max span within the bucket, when answers varied. */
+  band?: [number, number]
+  /** Percentage of probes lost in this bucket. */
+  loss?: number
+}
+
+export type HistorySeries = "metrics" | "ping"
+
+export type HistoryPayload = {
+  metrics: MetricRow[]
+  ping: PingRow[]
+  probes: Record<string, string>
+  loss: Record<string, number>
+}
+
+const EMPTY: HistoryPayload = { metrics: [], ping: [], probes: {}, loss: {} }
+
 /**
- * A node's history for the last `hours`.
+ * A node's history for the last `hours`, scoped to the tab (`metrics` or `ping`)
+ * currently on screen so the hub only scans the half that will be drawn.
  *
- * The window is asked for as a bucket count rather than a resolution: the hub
- * narrows it to the finest tier that fits, so a month comes back hourly and an
- * hour comes back per minute without the theme knowing which tier it is talking
- * to.
+ * Each answer is held alongside the `query` key that asked for it, so switching
+ * ranges or tabs never draws stale data while the new request is in flight and
+ * needs no synchronous reset inside the effect.
  */
-export function useMetrics(nodeId: number, hours: number) {
-  const [rows, setRows] = useState<MetricRow[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  // Bumped by `retry`. The same window asked for twice is the same effect, so
-  // without this the request would not be made again.
+export function useHistory(nodeId: number, hours: number, series: HistorySeries) {
   const [attempt, setAttempt] = useState(0)
+  const query = `${nodeId}/${hours}/${series}/${attempt}`
+  const [answer, setAnswer] = useState<{ query: string; data: HistoryPayload; error: string } | null>(null)
 
   useEffect(() => {
     let live = true
-    setRows(null)
-    setError(null)
     // One point per device pixel the chart can draw. The hub buckets the window to
     // whatever count is asked for, so asking for more than the plot is wide would
     // be read, shipped and never drawn; asking for fewer would leave the line
     // visibly stepped on a dense screen.
     const points = Math.round(innerWidth * (devicePixelRatio || 1))
-    api<{ metrics: MetricRow[] }>(`/nodes/${nodeId}/metrics?series=metrics&hours=${hours}&points=${points}`)
+    api<Partial<HistoryPayload>>(`/nodes/${nodeId}/metrics?series=${series}&hours=${hours}&points=${points}`)
       .then((d) => {
-        if (live) setRows(d.metrics ?? [])
+        if (!live) return
+        setAnswer({
+          query,
+          data: {
+            metrics: d.metrics ?? [],
+            ping: d.ping ?? [],
+            probes: d.probes ?? {},
+            loss: d.loss ?? {},
+          },
+          error: "",
+        })
       })
       .catch((e: Error) => {
-        if (live) setError(e.message)
+        if (live) setAnswer({ query, data: EMPTY, error: e.message })
       })
     return () => {
       live = false
     }
-  }, [nodeId, hours, attempt])
+  }, [query, nodeId, hours, series])
 
-  return { rows, error, retry: () => setAttempt((n) => n + 1) }
+  const current = answer?.query === query ? answer : null
+  return {
+    data: current ? current.data : null,
+    error: current ? current.error : "",
+    retry: () => setAttempt((n) => n + 1),
+  }
 }

@@ -49,7 +49,28 @@ export function frame(gen: RoughGenerator, w: number, h: number, o: FrameOpts): 
 export type BarOpts = Pen & { color: string }
 
 /**
- * A meter: an empty track with a value filled into it.
+ * The outer outline of a meter track. Separated from `barFill` because its
+ * geometry depends only on the track's size and seed -- never on the live
+ * reading inside it.
+ */
+export function barTrack(gen: RoughGenerator, w: number, h: number, o: Pen): Drawable {
+  const pad = 1
+  const iw = Math.max(0, w - 2 * pad)
+  const ih = Math.max(0, h - 2 * pad)
+  const radius = Math.min(3, ih / 3)
+  return gen.path(roundRect(pad, pad, iw, ih, radius), inkOptions(o.factor, {
+    seed: o.seed,
+    strokeWidth: 1.3,
+    // The track's edge is the line the eye measures the value against, so it is
+    // damped well below the wobble the card's own border carries.
+    roughness: 0.65 * o.factor,
+    bowing: 0.3 * o.factor,
+  }))
+}
+
+/**
+ * The shaded value inside a meter track, given an already-clamped `body` width
+ * in pixels.
  *
  * Filled solid rather than hatched, which is the one place in this theme where
  * that is true. A hachure needs room to read as shading -- at a meter's height it
@@ -58,41 +79,24 @@ export type BarOpts = Pen & { color: string }
  * paper's ruling shows through it, which is what a marker stroke on notebook
  * paper does.
  */
-export function bar(gen: RoughGenerator, w: number, h: number, frac: number, o: BarOpts): Drawable[] {
+export function barFill(gen: RoughGenerator, h: number, body: number, o: BarOpts): Drawable | null {
   const pad = 1
-  const iw = Math.max(0, w - 2 * pad)
   const ih = Math.max(0, h - 2 * pad)
-  const body = iw * Math.min(1, Math.max(0, frac))
   const radius = Math.min(3, ih / 3)
-  const shapes: Drawable[] = []
   // A fill narrower than its own outline has nowhere to put a stroke.
-  if (body > 4 && ih > 2) {
-    const bleed = 1
-    shapes.push(
-      gen.path(roundRect(pad + bleed, pad + bleed, body - bleed * 2, ih - bleed * 2, radius), inkOptions(o.factor, {
-        seed: o.seed + 1,
-        stroke: "none",
-        fill: `color-mix(in srgb, ${o.color} 84%, transparent)`,
-        fillStyle: "solid",
-        // Damped: at full roughness the wash spills past the stroke meant to
-        // contain it, which on a 10px meter reads as a smear.
-        fillShapeRoughnessGain: 0.35,
-        roughness: 0.85 * o.factor,
-        bowing: 0.35 * o.factor,
-      })),
-    )
-  }
-  shapes.push(
-    gen.path(roundRect(pad, pad, iw, ih, radius), inkOptions(o.factor, {
-      seed: o.seed,
-      strokeWidth: 1.3,
-      // The track's edge is the line the eye measures the value against, so it is
-      // damped well below the wobble the card's own border carries.
-      roughness: 0.65 * o.factor,
-      bowing: 0.3 * o.factor,
-    })),
-  )
-  return shapes
+  if (body <= 4 || ih <= 2) return null
+  const bleed = 1
+  return gen.path(roundRect(pad + bleed, pad + bleed, body - bleed * 2, ih - bleed * 2, radius), inkOptions(o.factor, {
+    seed: o.seed + 1,
+    stroke: "none",
+    fill: `color-mix(in srgb, ${o.color} 84%, transparent)`,
+    fillStyle: "solid",
+    // Damped: at full roughness the wash spills past the stroke meant to
+    // contain it, which on a 10px meter reads as a smear.
+    fillShapeRoughnessGain: 0.35,
+    roughness: 0.85 * o.factor,
+    bowing: 0.35 * o.factor,
+  }))
 }
 
 /** A horizontal rule, for a divider between rows. */

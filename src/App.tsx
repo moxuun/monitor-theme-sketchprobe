@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
 import { api, groupsOf, useNodes } from "@/lib/api"
 import { FIELDS, loadConfig } from "@/lib/config"
@@ -6,15 +6,22 @@ import { Link, useNodeRoute } from "@/lib/route"
 import { useLatencies } from "@/lib/latency"
 import { Icon } from "@/components/Icon"
 import { NodeCard } from "@/components/NodeCard"
-import { NodeDetail } from "@/components/NodeDetail"
 import { Summary } from "@/components/Summary"
 import { WorldMap } from "@/map/WorldMap"
 import { SketchBox, SketchProvider, SketchRing, SketchRule } from "@/sketch/Sketch"
 
-type Me = { authed: boolean; github: boolean; site_name: string; public_page: boolean; history_days: number }
+type Me = { authed: boolean; github: boolean; site_name: string; public_page: boolean; history_days?: number }
 
 type Theme = "light" | "dark"
 const THEME_KEY = "sketchprobe:theme"
+const DARK_MEDIA = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null
+
+// Split out so the list page fetches `/api/nodes` ahead of the detail charts,
+// then warms the detail chunk right after the list paints.
+const loadDetail = () => import("@/components/NodeDetail").then((m) => ({ default: m.NodeDetail }))
+const NodeDetail = lazy(loadDetail)
+
+const tabId = (key: string | null) => (key === null ? "*" : `=${key}`)
 
 function useTheme() {
   // `null` is "follow the system", which is not the same as a stored "light".
@@ -22,9 +29,6 @@ function useTheme() {
   // OS preference into storage: a visitor who never touches the toggle should
   // keep following their desktop into dark mode at dusk.
   const [chosen, setChosen] = useState<Theme | null>(() => {
-    // Reading storage throws outright when it is denied -- blocked cookies, some
-    // private windows -- and the theme is a preference, not state the page needs
-    // to draw: fall back to the system and keep the choice in memory.
     try {
       const saved = localStorage.getItem(THEME_KEY)
       return saved === "light" || saved === "dark" ? saved : null
@@ -32,29 +36,33 @@ function useTheme() {
       return null
     }
   })
-  const [system, setSystem] = useState<Theme>(() =>
-    matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+  const systemDark = useSyncExternalStore(
+    (notify) => {
+      if (!DARK_MEDIA) return () => {}
+      DARK_MEDIA.addEventListener("change", notify)
+      return () => DARK_MEDIA.removeEventListener("change", notify)
+    },
+    () => DARK_MEDIA?.matches ?? false,
   )
-  useEffect(() => {
-    const query = matchMedia("(prefers-color-scheme: dark)")
-    const update = () => setSystem(query.matches ? "dark" : "light")
-    query.addEventListener("change", update)
-    return () => query.removeEventListener("change", update)
-  }, [])
 
-  const theme = chosen ?? system
+  const theme: Theme = chosen ?? (systemDark ? "dark" : "light")
   useEffect(() => {
+    // Hold transitions while flipping palettes so cards, strokes and paper
+    // switch on the same frame.
+    const hold = document.createElement("style")
+    hold.textContent = "*,*::before,*::after{transition:none!important}"
+    document.head.append(hold)
     document.documentElement.dataset.theme = theme
+    void document.body.offsetWidth
+    hold.remove()
   }, [theme])
 
   const choose = (next: Theme) => {
     setChosen(next)
-    // As above: the toggle still works when storage is denied, it just does not
-    // survive a reload.
     try {
       localStorage.setItem(THEME_KEY, next)
     } catch {
-      /* nothing to do */
+      /* session-only when storage is denied */
     }
   }
   return [theme, choose] as const
@@ -84,8 +92,14 @@ export function App() {
 
   useEffect(() => {
     void loadMe()
-    loadConfig().then(setConfig)
+    void loadConfig().then(setConfig)
   }, [loadMe])
+
+  const listShown = nodes !== null
+  const onNode = openId !== null
+  useEffect(() => {
+    if (listShown || onNode) void loadDetail()
+  }, [listShown, onNode])
 
   // The status page was closed while this tab was open: ask again, so the gate
   // below can send an anonymous visitor to the panel rather than leave them on a
@@ -106,33 +120,47 @@ export function App() {
     document.body.dataset.paper = String(config.paper ?? "grid")
   }, [config.paper])
 
-  const open = openId === null ? undefined : nodes?.find((n) => n.id === openId)
+  const sorted = useMemo(
+    () => (nodes ? [...nodes].sort((a, b) => a.sort - b.sort || a.id - b.id) : null),
+    [nodes],
+  )
+  const open = openId === null ? undefined : sorted?.find((n) => n.id === openId)
 
   // The node's name first, as a tab among many: which node is open matters more
   // than which hub it came from.
   useEffect(() => {
     document.title = [open?.name, me?.site_name || "Monitor"].filter(Boolean).join(" · ")
-  }, [open?.name, me])
+  }, [open?.name, me?.site_name])
 
-  const groups = useMemo(() => groupsOf(nodes ?? []), [nodes])
+  const groups = useMemo(() => groupsOf(sorted ?? []), [sorted])
   const tabs = useMemo(() => {
-    const list = [{ key: null as string | null, label: "全部" }, ...groups.map((g) => ({ key: g as string | null, label: g }))]
+    const all = sorted ?? []
+    const ungrouped = all.filter((n) => !n.group).length
+    const list = [
+      { key: null as string | null, label: "全部", count: all.length },
+      ...groups.map((g) => ({
+        key: g as string | null,
+        label: g,
+        count: all.filter((n) => n.group === g).length,
+      })),
+    ]
     // Offered only when a node actually carries no group, so a fleet that uses
     // groups throughout does not grow an empty tab.
-    if ((nodes ?? []).some((n) => !n.group)) list.push({ key: "", label: "未分组" })
+    if (ungrouped > 0) list.push({ key: "", label: "未分组", count: ungrouped })
     return list
-  }, [groups, nodes])
+  }, [groups, sorted])
 
   // A group can disappear while it is the one being shown -- the operator
   // regroups its last node -- and an empty page with a tab selected for nothing
   // reads as a failure rather than as a change.
+  const activeGroup = tabs.some((t) => t.key === group) ? group : null
   useEffect(() => {
-    if (!tabs.some((t) => t.key === group)) setGroup(null)
-  }, [group, tabs])
+    if (activeGroup !== group) setGroup(activeGroup)
+  }, [activeGroup, group])
 
   const shown = useMemo(
-    () => (nodes ?? []).filter((n) => group === null || (n.group ?? "") === group),
-    [nodes, group],
+    () => (sorted ?? []).filter((n) => activeGroup === null || (n.group ?? "") === activeGroup),
+    [sorted, activeGroup],
   )
 
   const latencies = useLatencies(openId === null && !closed ? shown.filter((n) => n.online).map((n) => n.id) : [])
@@ -165,6 +193,7 @@ export function App() {
             <button
               className="icon-btn"
               type="button"
+              aria-label={theme === "dark" ? "切换到浅色" : "切换到深色"}
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
               title={theme === "dark" ? "切换到浅色" : "切换到深色"}
             >
@@ -212,15 +241,22 @@ export function App() {
 
         {closed ? <SketchBox className="notice" seedKey="closed">状态页已对匿名访问关闭。</SketchBox> : null}
 
-        {nodes === null ? (
+        {sorted === null ? (
           <div className="loading">正在读取节点…</div>
         ) : open ? (
-          <NodeDetail node={open} historyDays={me?.history_days ?? 30} />
+          <Suspense fallback={<div className="loading">正在载入详情…</div>}>
+            <NodeDetail node={open} historyDays={me?.history_days ?? 7} />
+          </Suspense>
         ) : openId !== null ? (
-          <div className="empty">找不到这个节点。</div>
+          <div className="empty">
+            找不到这个节点。
+            <Link className="nav-item" href="/">
+              返回列表
+            </Link>
+          </div>
         ) : (
           <div className="stack">
-            {showSummary ? <Summary nodes={shown} group={group} /> : null}
+            {showSummary ? <Summary nodes={shown} group={activeGroup} /> : null}
 
             {/* Scoped to the tab, like the tiles above it: the whole page is
                 showing one group, and a map still showing the fleet would
@@ -228,29 +264,41 @@ export function App() {
             <WorldMap nodes={shown} />
 
             {tabs.length > 2 ? (
-              <div className="tabs">
-                {tabs.map((t) => (
-                  <button
-                    key={t.key ?? "*"}
-                    className="tab"
-                    type="button"
-                    aria-pressed={t.key === group}
-                    onClick={() => setGroup(t.key)}
-                  >
-                    {t.key === group ? <SketchRing seedKey={`tab-${t.key ?? "*"}`}>{t.label}</SketchRing> : t.label}
-                  </button>
-                ))}
+              <div className="tabs" role="group" aria-label="分组">
+                {tabs.map((t) => {
+                  const id = tabId(t.key)
+                  const label = (
+                    <span className="tab-inner">
+                      <span>{t.label}</span>
+                      <span className="tab-count">{t.count}</span>
+                    </span>
+                  )
+                  return (
+                    <button
+                      key={id}
+                      className="tab"
+                      type="button"
+                      aria-pressed={t.key === activeGroup}
+                      onClick={() => setGroup(t.key)}
+                    >
+                      {t.key === activeGroup ? <SketchRing seedKey={`tab-${id}`}>{label}</SketchRing> : label}
+                    </button>
+                  )
+                })}
               </div>
             ) : null}
 
             {shown.length ? (
-              <div className="grid">
+              // Keyed by tab with a prefix so a group named "*" cannot share the
+              // "全部" tab's key, and switching tabs mounts cards fresh rather
+              // than briefly showing stale off-screen data.
+              <div key={tabId(activeGroup)} className="grid">
                 {shown.map((n) => (
                   <NodeCard key={n.id} node={n} latency={latencies[n.id]} />
                 ))}
               </div>
             ) : (
-              <div className="empty">这个分组下还没有节点。</div>
+              <div className="empty">还没有节点。</div>
             )}
           </div>
         )}

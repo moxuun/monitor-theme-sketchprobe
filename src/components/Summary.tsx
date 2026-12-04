@@ -1,6 +1,8 @@
+import { Fragment } from "react"
+
 import { speedHistory, type Node } from "@/lib/api"
 import { bytes, rate } from "@/lib/format"
-import { loadColor } from "@/lib/derive"
+import { fleetParts, loadColor } from "@/lib/derive"
 import { Icon } from "@/components/Icon"
 import { SketchBox, SketchSvg, useBoxSize, usePenFactor, useSketchSeed } from "@/sketch/Sketch"
 import { chip, rack, speedGauge, transfer } from "@/sketch/shapes"
@@ -33,7 +35,19 @@ function Spark({ series }: { series: { rx: number; tx: number }[] }) {
   )
 }
 
-function Tile({ label, children, note, art, seedKey }: { label: string; children: React.ReactNode; note?: React.ReactNode; art?: React.ReactNode; seedKey: string }) {
+function Tile({
+  label,
+  children,
+  note,
+  art,
+  seedKey,
+}: {
+  label: string
+  children: React.ReactNode
+  note?: React.ReactNode
+  art?: React.ReactNode
+  seedKey: string
+}) {
   return (
     <SketchBox className="tile tile-figure" seedKey={seedKey} radius={10}>
       <div className="tile-text">
@@ -57,12 +71,12 @@ function RackArt() {
 function CpuArt({ cpu }: { cpu: number | null }) {
   const factor = usePenFactor()
   const seed = useSketchSeed("sum-art-busy")
-  const frac = cpu === null ? null : Math.min(1, Math.max(0, cpu / 100))
+  const color = cpu === null ? undefined : loadColor(cpu)
   return (
     <SketchSvg
       seed={seed}
-      revision={`${factor}|${frac}`}
-      render={(gen, w, h) => chip(gen, w, h, { factor, seed, frac, color: cpu === null ? undefined : loadColor(cpu) })}
+      revision={`${factor}|${color ?? ""}`}
+      render={(gen, w, h) => chip(gen, w, h, { factor, seed, color })}
     />
   )
 }
@@ -83,17 +97,23 @@ function SpeedArt() {
 
 /** The four figures above the node list, scoped to the tab that is showing. */
 export function Summary({ nodes, group }: { nodes: Node[]; group: string | null }) {
-  const reporting = nodes.filter((n) => n.online && n.metrics)
+  const online = nodes.filter((n) => n.online)
+  const reporting = online.filter((n) => n.metrics)
   const busiest = reporting.reduce<Node | null>(
     (top, n) => (!top || (n.metrics?.cpu ?? 0) > (top.metrics?.cpu ?? 0) ? n : top),
     null,
   )
+  const busyCpu = busiest?.metrics?.cpu ?? 0
   const dayRx = nodes.reduce((sum, n) => sum + (n.day_rx || 0), 0)
   const dayTx = nodes.reduce((sum, n) => sum + (n.day_tx || 0), 0)
   // Keyed as the stream keys it: null for the whole fleet, "" for the ungrouped.
   const series = speedHistory.get(group) ?? []
   const last = series[series.length - 1] ?? { rx: 0, tx: 0 }
   const groups = new Set(nodes.map((n) => n.group ?? "").filter(Boolean)).size
+  const parts = fleetParts(nodes)
+  if (group === null && groups > 1 && parts.length === 1 && parts[0] === "全部在线") {
+    parts.push(`${groups} 个分组`)
+  }
 
   return (
     <div className="summary">
@@ -101,18 +121,29 @@ export function Summary({ nodes, group }: { nodes: Node[]; group: string | null 
         label="节点"
         seedKey="sum-nodes"
         art={<RackArt />}
-        note={`${groups} 个分组`}
+        note={parts.map((part, i) => (
+          <Fragment key={part}>
+            {i > 0 ? " · " : null}
+            <span className="nowrap">{part}</span>
+          </Fragment>
+        ))}
       >
-        {reporting.length}
+        {online.length}
         <span className="tile-of"> / {nodes.length}</span>
       </Tile>
       <Tile
         label="最忙节点"
         seedKey="sum-busy"
-        art={<CpuArt cpu={busiest ? (busiest.metrics?.cpu ?? 0) : null} />}
-        note={busiest ? busiest.name : "没有节点在线"}
+        art={<CpuArt cpu={busiest ? busyCpu : null} />}
+        note={
+          busiest ? (
+            <span style={busyCpu >= 80 ? { color: loadColor(busyCpu) } : undefined}>{busiest.name}</span>
+          ) : (
+            "没有节点在线"
+          )
+        }
       >
-        {busiest ? `${(busiest.metrics?.cpu ?? 0).toFixed(0)}%` : "—"}
+        {busiest ? `${busyCpu.toFixed(0)}%` : "—"}
       </Tile>
       <Tile
         label="今日流量"

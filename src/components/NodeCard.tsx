@@ -1,6 +1,8 @@
+import { memo, useEffect, useRef, useState } from "react"
+
 import type { Node } from "@/lib/api"
 import { expiryOf, loadColor, statusOf } from "@/lib/derive"
-import { pair, percent, rate } from "@/lib/format"
+import { baseOf, monthUsage, pair, percent, rate } from "@/lib/format"
 import { Link } from "@/lib/route"
 import type { LatencyResult } from "@/lib/latency"
 import { Badge } from "@/components/Badge"
@@ -10,11 +12,46 @@ import { LatencySpark } from "@/components/LatencySpark"
 import { Meter } from "@/components/Meter"
 import { SketchBox } from "@/sketch/Sketch"
 
+/**
+ * A card that holds still while it is off screen (beyond half a viewport above
+ * or below). On a large fleet, live frames arrive every two seconds while only
+ * a dozen cards are visible; freezing off-screen cards spares both React and
+ * rough.js until the reader scrolls near them.
+ */
 export function NodeCard({ node, latency }: { node: Node; latency?: LatencyResult }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(true)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === "undefined") return
+    const watch = new IntersectionObserver(
+      (entries) => setNear(entries[entries.length - 1].isIntersecting),
+      { rootMargin: "50% 0px" },
+    )
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+
+  const [shownNode, setShownNode] = useState(node)
+  const [shownLatency, setShownLatency] = useState(latency)
+  if (near && shownNode !== node) setShownNode(node)
+  if ((near || shownLatency === undefined) && shownLatency !== latency) setShownLatency(latency)
+
+  return (
+    <div ref={ref} className="card-slot">
+      <LiveCard node={shownNode} latency={shownLatency} />
+    </div>
+  )
+}
+
+const LiveCard = memo(function LiveCard({ node, latency }: { node: Node; latency?: LatencyResult }) {
   const m = node.metrics
   const status = statusOf(node)
   const expiry = expiryOf(node)
-  const trafficPct = percent(node.month_used ?? 0, node.traffic_limit)
+  const used = monthUsage(node)
+  const base = baseOf(node)
+  const trafficPct = percent(used, node.traffic_limit)
 
   return (
     // The ground is the same pencil wash whether the node is up or down. Filled
@@ -80,7 +117,7 @@ export function NodeCard({ node, latency }: { node: Node; latency?: LatencyResul
               name="流量"
               pct={trafficPct}
               color={loadColor(trafficPct, "var(--plum)")}
-              label={pair(node.month_used ?? 0, node.traffic_limit)}
+              label={pair(used, node.traffic_limit, base)}
               seedKey={`${node.id}-traffic`}
             />
           ) : null}
@@ -89,9 +126,13 @@ export function NodeCard({ node, latency }: { node: Node; latency?: LatencyResul
 
       {node.online ? (
         <div className="card-latency">
-          {!latency ? <span>读取中…</span> : latency.error ? (
+          {!latency ? (
+            <span>读取中…</span>
+          ) : latency.error ? (
             <span>延迟暂不可用</span>
-          ) : latency.lines.length === 0 ? <span>暂无探测记录</span> : (
+          ) : latency.lines.length === 0 ? (
+            <span>暂无探测记录</span>
+          ) : (
             <dl className="card-latency-lines">
               {latency.lines.map((line) => (
                 <div key={line.id}>
@@ -130,4 +171,4 @@ export function NodeCard({ node, latency }: { node: Node; latency?: LatencyResul
       </div>
     </SketchBox>
   )
-}
+})

@@ -26,12 +26,35 @@ export type Status = {
   mark: "timeout" | "probe" | null
 }
 
+/**
+ * Whether the node has ever reported. One that has told the hub its shape --
+ * cores or memory -- has real capacity and traffic to show; one that never
+ * connected is waiting for setup rather than experiencing an outage.
+ */
+export function deployed(node: { cpu_cores: number; mem_total: number }): boolean {
+  return node.cpu_cores > 0 || node.mem_total > 0
+}
+
+/**
+ * The line under the summary's node count. Nodes never connected are counted
+ * apart from offline ones so a pre-created slot does not read as an outage.
+ */
+export function fleetParts(nodes: { online: boolean; cpu_cores: number; mem_total: number }[]): string[] {
+  if (nodes.length === 0) return ["暂无节点"]
+  const absent = nodes.filter((n) => !n.online && deployed(n)).length
+  const pending = nodes.filter((n) => !n.online && !deployed(n)).length
+  const parts = [absent > 0 ? `${absent} 个离线` : "", pending > 0 ? `${pending} 个待接入` : ""].filter(Boolean)
+  return parts.length > 0 ? parts : ["全部在线"]
+}
+
 export function statusOf(node: Node): Status {
   if (node.online) return { tone: "ok", text: "在线", dot: true, mark: null }
   const gone = sinceSeen(node)
   // A node that has never reported has no interval to report: it is waiting to
   // be connected, not down, and "离线 0 秒" would say neither.
-  if (node.last_seen_ago === null || gone <= 0) return { tone: "off", text: "待接入", dot: false, mark: "probe" }
+  if (!deployed(node) && (node.last_seen_ago === null || gone <= 0)) {
+    return { tone: "off", text: "待接入", dot: false, mark: "probe" }
+  }
   // Grey, like the state above: the red this theme has is spent on the readings
   // someone can act on, and the mark and the word already carry the difference.
   return { tone: "off", text: `离线 ${ago(gone)}`, dot: false, mark: "timeout" }

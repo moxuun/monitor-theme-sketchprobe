@@ -1,4 +1,3 @@
-import { useId } from "react"
 import { SketchBox } from "@/sketch/Sketch"
 
 export type DistroKey =
@@ -206,7 +205,6 @@ export function OsIcon({
   title?: string
 }) {
   const distro = detectDistro(os)
-  const filterId = `os-filter-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
   if (!distro) return null
 
   const displayTitle = title ?? distroTitle(distro)
@@ -236,11 +234,7 @@ export function OsIcon({
         strokeWidth={1.2}
       >
         <svg className="os-ink" viewBox="0 0 24 24" aria-hidden="true">
-          <filter id={filterId} x="-15%" y="-15%" width="130%" height="130%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.07 0.1" numOctaves="2" seed="17" result="warp" />
-            <feDisplacementMap in="SourceGraphic" in2="warp" scale="1.8" xChannelSelector="R" yChannelSelector="G" />
-          </filter>
-          <g filter={`url(#${filterId})`}>
+          <g filter="url(#sketch-os-warp)">
             <DistroGlyph distro={distro} />
           </g>
         </svg>

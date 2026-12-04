@@ -36,23 +36,25 @@ type Mock = {
   billing_cycle: string
   expires_in: number | null
   traffic_limit: number
+  traffic_base?: 1000 | 1024
   traffic_mode: string
   /** null is a node that never reported; a number is how long it has been gone. */
   offline?: number
 }
 
 const GB = 1024 ** 3
+const GB_DEC = 1000 ** 3
 
 const FLEET: Mock[] = [
-  { id: 1, name: "香港 · 中转", group: "亚太", country: "HK", os: "Debian GNU/Linux 12", kernel: "6.1.0-18-amd64", arch: "x86_64", virt: "kvm", cpu_name: "AMD EPYC 7763 64-Core Processor", cpu_cores: 4, mem_total: 8 * GB, disk_total: 80 * GB, agent_version: "1.4.2", price: 32, currency: "CNY", billing_cycle: "monthly", expires_in: 24, traffic_limit: 500 * GB, traffic_mode: "sum" },
-  { id: 2, name: "东京 · BGP", group: "亚太", country: "JP", os: "Arch Linux", kernel: "6.8.9-arch1-1", arch: "x86_64", virt: "kvm", cpu_name: "Intel Xeon Platinum 8370C", cpu_cores: 2, mem_total: 4 * GB, disk_total: 40 * GB, agent_version: "1.4.2", price: 8.5, currency: "USD", billing_cycle: "yearly", expires_in: 187, traffic_limit: 1000 * GB, traffic_mode: "max" },
-  { id: 3, name: "新加坡 · 落地", group: "亚太", country: "SG", os: "Armbian 24.5.1 Jammy", kernel: "6.6.28-0-lts", arch: "aarch64", virt: "kvm", cpu_name: "RK3588 Cortex-A76", cpu_cores: 8, mem_total: 8 * GB, disk_total: 64 * GB, agent_version: "1.4.1", price: 5, currency: "SGD", billing_cycle: "quarterly", expires_in: 6, traffic_limit: 300 * GB, traffic_mode: "sum" },
-  { id: 4, name: "法兰克福 · 备份", group: "欧洲", country: "DE", os: "Rocky Linux 9.3", kernel: "5.14.0-362.el9.x86_64", arch: "x86_64", virt: "kvm", cpu_name: "Intel Xeon E5-2680 v4", cpu_cores: 8, mem_total: 16 * GB, disk_total: 400 * GB, agent_version: "1.4.2", price: 45, currency: "EUR", billing_cycle: "monthly", expires_in: 11, traffic_limit: 2000 * GB, traffic_mode: "sum" },
-  { id: 5, name: "伦敦 · 前端", group: "欧洲", country: "GB", os: "Ubuntu 24.04 LTS", kernel: "6.8.0-31-generic", arch: "x86_64", virt: "kvm", cpu_name: "AMD EPYC 9354 32-Core Processor", cpu_cores: 4, mem_total: 8 * GB, disk_total: 100 * GB, agent_version: "1.4.2", price: 0, currency: "GBP", billing_cycle: "once", expires_in: null, traffic_limit: 0, traffic_mode: "sum" },
-  { id: 6, name: "硅谷 · 中转", group: "北美", country: "US", os: "CentOS Stream 9", kernel: "5.14.0-412.el9.x86_64", arch: "x86_64", virt: "kvm", cpu_name: "Intel Xeon Gold 6248", cpu_cores: 2, mem_total: 4 * GB, disk_total: 60 * GB, agent_version: "1.3.9", price: 12, currency: "USD", billing_cycle: "monthly", expires_in: -3, traffic_limit: 500 * GB, traffic_mode: "down", offline: 8_400 },
-  { id: 7, name: "悉尼 · 边缘", group: "大洋洲", country: "AU", os: "Fedora Linux 39", kernel: "6.7.11-200.fc39.x86_64", arch: "aarch64", virt: "kvm", cpu_name: "Ampere Altra Q80-30", cpu_cores: 4, mem_total: 8 * GB, disk_total: 80 * GB, agent_version: "1.4.2", price: 22, currency: "AUD", billing_cycle: "60m", expires_in: 903, traffic_limit: 750 * GB, traffic_mode: "sum" },
+  { id: 1, name: "香港 · 中转", group: "亚太", country: "HK", os: "Debian GNU/Linux 12", kernel: "6.1.0-18-amd64", arch: "x86_64", virt: "kvm", cpu_name: "AMD EPYC 7763 64-Core Processor", cpu_cores: 4, mem_total: 8 * GB, disk_total: 80 * GB, agent_version: "1.6.0", price: 32, currency: "CNY", billing_cycle: "monthly", expires_in: 24, traffic_limit: 500 * GB, traffic_mode: "sum" },
+  { id: 2, name: "东京 · BGP", group: "亚太", country: "JP", os: "Arch Linux", kernel: "6.8.9-arch1-1", arch: "x86_64", virt: "kvm", cpu_name: "Intel Xeon Platinum 8370C", cpu_cores: 2, mem_total: 4 * GB, disk_total: 40 * GB, agent_version: "1.6.0", price: 8.5, currency: "USD", billing_cycle: "yearly", expires_in: 187, traffic_limit: 1000 * GB_DEC, traffic_base: 1000, traffic_mode: "max" },
+  { id: 3, name: "新加坡 · 落地", group: "亚太", country: "SG", os: "Armbian 24.5.1 Jammy", kernel: "6.6.28-0-lts", arch: "aarch64", virt: "kvm", cpu_name: "RK3588 Cortex-A76", cpu_cores: 8, mem_total: 8 * GB, disk_total: 64 * GB, agent_version: "1.6.0", price: 5, currency: "SGD", billing_cycle: "quarterly", expires_in: 6, traffic_limit: 300 * GB, traffic_mode: "sum" },
+  { id: 4, name: "法兰克福 · 备份", group: "欧洲", country: "DE", os: "Rocky Linux 9.3", kernel: "5.14.0-362.el9.x86_64", arch: "x86_64", virt: "kvm", cpu_name: "Intel Xeon E5-2680 v4", cpu_cores: 8, mem_total: 16 * GB, disk_total: 400 * GB, agent_version: "1.6.0", price: 45, currency: "EUR", billing_cycle: "monthly", expires_in: 11, traffic_limit: 2000 * GB_DEC, traffic_base: 1000, traffic_mode: "sum" },
+  { id: 5, name: "伦敦 · 前端", group: "欧洲", country: "GB", os: "Ubuntu 24.04 LTS", kernel: "6.8.0-31-generic", arch: "x86_64", virt: "kvm", cpu_name: "AMD EPYC 9354 32-Core Processor", cpu_cores: 4, mem_total: 8 * GB, disk_total: 100 * GB, agent_version: "1.6.0", price: 0, currency: "GBP", billing_cycle: "once", expires_in: null, traffic_limit: 0, traffic_mode: "sum" },
+  { id: 6, name: "硅谷 · 中转", group: "北美", country: "US", os: "CentOS Stream 9", kernel: "5.14.0-412.el9.x86_64", arch: "x86_64", virt: "kvm", cpu_name: "Intel Xeon Gold 6248", cpu_cores: 2, mem_total: 4 * GB, disk_total: 60 * GB, agent_version: "1.5.2", price: 12, currency: "USD", billing_cycle: "monthly", expires_in: -3, traffic_limit: 500 * GB, traffic_mode: "down", offline: 8_400 },
+  { id: 7, name: "悉尼 · 边缘", group: "大洋洲", country: "AU", os: "Fedora Linux 39", kernel: "6.7.11-200.fc39.x86_64", arch: "aarch64", virt: "kvm", cpu_name: "Ampere Altra Q80-30", cpu_cores: 4, mem_total: 8 * GB, disk_total: 80 * GB, agent_version: "1.6.0", price: 22, currency: "AUD", billing_cycle: "60m", expires_in: 903, traffic_limit: 750 * GB, traffic_mode: "sum" },
   { id: 8, name: "孟买 · 待接入", group: "", country: "IN", os: "", kernel: "", arch: "", virt: "none", cpu_name: "", cpu_cores: 0, mem_total: 0, disk_total: 0, agent_version: "", price: 0, currency: "", billing_cycle: "once", expires_in: null, traffic_limit: 0, traffic_mode: "sum" },
-  { id: 9, name: "首尔 · 测速", group: "", country: "KR", os: "Debian GNU/Linux 11", kernel: "5.10.0-28-amd64", arch: "x86_64", virt: "lxc", cpu_name: "Intel Xeon E5-2660 v3", cpu_cores: 1, mem_total: GB, disk_total: 10 * GB, agent_version: "1.4.0", price: 3.5, currency: "USD", billing_cycle: "monthly", expires_in: 2, traffic_limit: 100 * GB, traffic_mode: "up", offline: 190 },
+  { id: 9, name: "首尔 · 测速", group: "", country: "KR", os: "Debian GNU/Linux 11", kernel: "5.10.0-28-amd64", arch: "x86_64", virt: "lxc", cpu_name: "Intel Xeon E5-2660 v3", cpu_cores: 1, mem_total: GB, disk_total: 10 * GB, agent_version: "1.5.0", price: 3.5, currency: "USD", billing_cycle: "monthly", expires_in: 2, traffic_limit: 100 * GB, traffic_mode: "up", offline: 190 },
 ]
 
 /** A slow, per-node phase so no two cards move together. */
@@ -122,6 +124,7 @@ function nodeJson(node: Mock, now: number) {
     expires_at: null,
     expires_in: node.expires_in,
     traffic_limit: node.traffic_limit,
+    traffic_base: node.traffic_base ?? 1024,
     traffic_mode: node.traffic_mode,
     traffic_reset_day: 1,
     total_rx: 40 * GB * node.id,
@@ -162,6 +165,7 @@ function history(node: Mock, hours: number, step: number, series: string) {
         cpu: Math.min(99, wave(5400, 42, 0) + wave(900, 10, 1.1)),
         cpu_max: Math.min(100, wave(5400, 42, 0) + wave(900, 10, 1.1) + 22),
         mem_used: node.mem_total * (0.3 + wave(14_400, 0.22)),
+        swap_used: node.mem_total * (0.01 + wave(21_600, 0.035)),
         // A disk barely moves, but a perfectly flat line reads as a broken chart
         // rather than as a full one, so it drifts as logs accumulate.
         disk_used: node.disk_total * (0.41 + node.id * 0.021) + wave(7200, 2.4e9),
@@ -169,6 +173,9 @@ function history(node: Mock, hours: number, step: number, series: string) {
         net_tx: tx,
         net_rx_max: rx * 2.7,
         net_tx_max: tx * 2.4,
+        tcp: Math.round(90 + node.id * 28 + wave(3600, 65)),
+        udp: Math.round(8 + node.id + wave(5400, 12)),
+        procs: Math.round(165 + node.id * 19 + wave(7200, 24)),
         minutes: Math.round(step / 60),
       })
     } else {

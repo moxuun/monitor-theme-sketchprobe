@@ -123,9 +123,10 @@ function Compass({ x, y, factor, seed }: { x: number; y: number; factor: number;
     const r = COMPASS_R
     const drawn = [
       circleAt(x, y, r, { factor, seed, strokeWidth: 1.6, loose: 0.8 }),
-      generator.line(x, y - r - 3, x, y + r * 0.35, inkOptions(factor, { seed: seed + 1, strokeWidth: 1.3, bowing: 0.3 })),
-      generator.line(x - r * 0.45, y - r * 0.35, x, y - r - 3, inkOptions(factor, { seed: seed + 2, strokeWidth: 1.1 })),
-      generator.line(x + r * 0.45, y - r * 0.35, x, y - r - 3, inkOptions(factor, { seed: seed + 3, strokeWidth: 1.1 })),
+      generator.line(x, y, x, y + r * 0.35, inkOptions(factor, { seed: seed + 1, strokeWidth: 1.3, bowing: 0.3 })),
+      generator.line(x, y - r - 3, x, y, inkOptions(factor, { seed: seed + 4, strokeWidth: 1.45, bowing: 0.25, stroke: "var(--coral)" })),
+      generator.line(x - r * 0.45, y - r * 0.35, x, y - r - 3, inkOptions(factor, { seed: seed + 2, strokeWidth: 1.2, stroke: "var(--coral)" })),
+      generator.line(x + r * 0.45, y - r * 0.35, x, y - r - 3, inkOptions(factor, { seed: seed + 3, strokeWidth: 1.2, stroke: "var(--coral)" })),
     ]
     return drawn.flatMap(toPaths)
   }, [x, y, factor, seed])

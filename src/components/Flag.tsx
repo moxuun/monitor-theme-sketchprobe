@@ -1,5 +1,3 @@
-import { useId } from "react"
-
 import { SketchBox } from "@/sketch/Sketch"
 
 /**
@@ -39,17 +37,11 @@ const PREFIX = "../../node_modules/country-flag-icons/3x2/"
 export function Flag({ country, className }: { country: string; className?: string }) {
   const code = country.trim().toUpperCase()
   const url = code ? URLS[`${PREFIX}${code}.svg`] : undefined
-  // React's own ids carry colons, which a `url(#...)` will not take unquoted.
-  const filter = `flag-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
   if (!url) return null
   return (
     <SketchBox className={className} seedKey={`flag-${code}`} radius={3} strokeWidth={1.2}>
       <svg className="flag-ink" viewBox="0 0 24 16" preserveAspectRatio="none" aria-hidden="true">
-        <filter id={filter} x="-12%" y="-12%" width="124%" height="124%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.06 0.09" numOctaves="2" seed="11" result="warp" />
-          <feDisplacementMap in="SourceGraphic" in2="warp" scale="2" xChannelSelector="R" yChannelSelector="G" />
-        </filter>
-        <image href={url} width="24" height="16" filter={`url(#${filter})`} />
+        <image href={url} width="24" height="16" filter="url(#sketch-flag-warp)" />
       </svg>
     </SketchBox>
   )

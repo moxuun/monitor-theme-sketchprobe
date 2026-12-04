@@ -32,13 +32,18 @@
      carry meaning. */
   --hatch: #dcd2c2;
 
-  /* Coloured pencil: muted, close in value to each other so a card showing four
-     of them at once stays quiet. */
+  /* Coloured pencil: Nord-inspired coral red, sage green and frost blue, close
+     in value to each other so a card showing several at once stays quiet. */
   --ok: #6e8f5a;
   --warn: #bd8a2c;
   --bad: #b8523c;
   --accent: #4e7ca1;
   --plum: #8a5f86;
+  --coral: #b85c63;
+  --frost: #4e7ca1;
+  --frost-dark: #42688a;
+  --aurora-green: #6e8f5a;
+  --gold: #a67c2e;
 
   /* The map's own palette. Both grounds are washes rather than fills, so the
      page's ruling and grain keep showing through the pencil -- an opaque ground
@@ -81,6 +86,11 @@
   --bad: #d8765c;
   --accent: #7fa8cc;
   --plum: #b184ad;
+  --coral: #d67d84;
+  --frost: #7fa8cc;
+  --frost-dark: #6d96ba;
+  --aurora-green: #90b676;
+  --gold: #dfad55;
 
   --map-land: rgba(110, 98, 68, 0.32);
   --map-land-ink: #9a8b6a;
@@ -200,6 +210,18 @@ img {
 
 .tiny {
   font-size: 12px;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.sketch-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 /* A mark and the word it belongs to, kept on one line and one baseline. Used
@@ -559,6 +581,49 @@ img {
   color: var(--ink);
 }
 
+.tab-inner {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.tab-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.history-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+}
+
+.history-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--rule);
+}
+
+.sketch-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-hand);
+  font-size: 14px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  user-select: none;
+}
+
+.sketch-check input {
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+
 /* ---------------------------------------------------------------- grid -- */
 
 .grid {
@@ -572,6 +637,10 @@ img {
 }
 
 /* ---------------------------------------------------------------- card -- */
+
+.card-slot {
+  min-width: 0;
+}
 
 .card {
   display: block;
@@ -755,8 +824,11 @@ img {
 }
 
 .card-latency-lines dt {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  flex: 0 1 auto;
+  max-width: 46%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card-latency-lines dd {
@@ -774,8 +846,8 @@ img {
 /* The hour behind the reading, in the space the row leaves between the probe's
    name and its value. The height is what the line and the readout over it need. */
 .latency-spark {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 60px;
+  min-width: 48px;
   height: 22px;
 }
 
@@ -1012,12 +1084,14 @@ img {
 .chart {
   position: relative;
   width: 100%;
+  touch-action: pan-y;
 }
 
 .chart svg {
   display: block;
   width: 100%;
   height: 100%;
+  cursor: crosshair;
 }
 
 .chart .sketch-layer {
@@ -1034,6 +1108,108 @@ img {
      against -- so they wear `--ink-soft`, the same ink as the panel's own
      reading, at 7.4:1 light and 9:1 dark. */
   fill: var(--ink-soft);
+}
+
+.chart-readout {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  max-width: calc(100% - 76px);
+  padding: 3px 9px;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  border: 1px dashed var(--rule);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.chart-readout[data-side="left"] {
+  right: auto;
+  left: 64px;
+}
+
+.chart-readout-time {
+  color: var(--muted);
+}
+
+.chart-readout-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.chart-readout-item i {
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  flex: none;
+}
+
+.chart-empty {
+  padding: 48px 16px;
+  text-align: center;
+  font-family: var(--font-hand);
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.probe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-bottom: 4px;
+}
+
+.probe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 4px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper-2);
+  font-family: var(--font-hand);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.probe-chip:hover {
+  border-color: var(--muted);
+}
+
+.probe-chip[aria-pressed="false"] {
+  background: transparent;
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.probe-chip i {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  flex: none;
+}
+
+.probe-chip[aria-pressed="false"] i {
+  opacity: 0.4;
+}
+
+.probe-loss {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--coral);
 }
 
 /* ---------------------------------------------------------------- misc -- */

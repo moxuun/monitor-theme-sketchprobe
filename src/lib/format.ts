@@ -1,22 +1,56 @@
 const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"]
 
-const unitOf = (n: number) => Math.min(Math.floor(Math.log(n) / Math.log(1024)), UNITS.length - 1)
+const unitOf = (n: number, base = 1024) => Math.min(Math.floor(Math.log(n) / Math.log(base)), UNITS.length - 1)
 
 /**
- * 1024-based, as VPS dashboards and `df` report bytes, but labelled MB/GB the way
- * `df -h` and hosting plans write them: no plan is sold as "1000 GiB", and the two
- * extra letters push the memory and traffic lines past their column.
+ * How the node's provider counts a GB (the hub's `traffic_base`): 1000 for one
+ * counting in thousands, else 1024, which is also what a hub predating the field
+ * means. Only the node's own traffic is written in it; rates, memory and disk,
+ * and totals across nodes stay 1024-based.
+ */
+export const baseOf = (node: { traffic_base?: number }) => (node.traffic_base === 1000 ? 1000 : 1024)
+
+/**
+ * This period's usage as the plan meters it. The hub computes `month_used`; the
+ * switch below serves only a hub predating that field.
+ */
+export function monthUsage(node: {
+  month_used?: number
+  month_rx: number
+  month_tx: number
+  traffic_mode: string
+}): number {
+  if (typeof node.month_used === "number") return node.month_used
+  const { month_rx: rx, month_tx: tx } = node
+  switch (node.traffic_mode) {
+    case "up":
+      return tx
+    case "down":
+      return rx
+    case "max":
+      return Math.max(rx, tx)
+    default:
+      return rx + tx
+  }
+}
+
+/**
+ * 1024-based by default, as VPS dashboards and `df` report bytes, but labelled
+ * MB/GB the way `df -h` and hosting plans write them: no plan is sold as
+ * "1000 GiB", and the two extra letters push the memory and traffic lines past
+ * their column. `base` 1000 writes a node's traffic the way a provider counting
+ * in thousands does (`baseOf`).
  *
  * Three significant digits by default. Two decimals throughout would end the
  * card's lines in an ellipsis on a four-column grid; a pair sharing a unit
  * recovers them through pair() below.
  */
-export function bytes(n: number, digits?: number): string {
+export function bytes(n: number, digits?: number, base = 1024): string {
   // `< 1` rather than `< 0`: a fraction of a byte puts `unitOf` at -1 and prints
   // "512 undefined".
   if (!n || n < 1) return "0 B"
-  const i = unitOf(n)
-  const v = n / 1024 ** i
+  const i = unitOf(n, base)
+  const v = n / base ** i
   return `${v.toFixed(i === 0 ? 0 : (digits ?? (v >= 100 ? 0 : v >= 10 ? 1 : 2)))} ${UNITS[i]}`
 }
 
@@ -26,19 +60,19 @@ export function bytes(n: number, digits?: number): string {
  * the four-column grid provides, where separate units require 132px. A pair
  * spanning two units has nothing to save and falls back to bytes().
  */
-export function pair(used: number, total: number): string {
-  if (used > 0 && total > 0 && unitOf(used) === unitOf(total)) {
-    const i = unitOf(total)
+export function pair(used: number, total: number, base = 1024): string {
+  if (used > 0 && total > 0 && unitOf(used, base) === unitOf(total, base)) {
+    const i = unitOf(total, base)
     // Decimals by magnitude, not a fixed two: "231.50 / 500.00 GB" is four
     // characters wider than the meter's figure column, and the second decimal of
     // a 500 GB reading is not a distinction anybody reads. Two decimals are kept
     // only below 10, where they are a real difference.
-    const big = Math.max(used, total) / 1024 ** i
+    const big = Math.max(used, total) / base ** i
     const digits = i === 0 ? 0 : big >= 100 ? 0 : big >= 10 ? 1 : 2
-    const f = (n: number) => (n / 1024 ** i).toFixed(digits)
+    const f = (n: number) => (n / base ** i).toFixed(digits)
     return `${f(used)} / ${f(total)} ${UNITS[i]}`
   }
-  return `${bytes(used)} / ${bytes(total)}`
+  return `${bytes(used, undefined, base)} / ${bytes(total, undefined, base)}`
 }
 
 /**
@@ -409,6 +443,16 @@ function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b)
   const half = sorted.length >> 1
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2
+}
+
+/**
+ * How many samples of a probe's own series make up seven minutes of neighbours.
+ * Odd, so the window has a middle, and bounded between 3 and 15.
+ */
+export function despikeWindow(points: { ts: number }[]): number {
+  let step = Infinity
+  for (let i = 1; i < points.length; i++) step = Math.min(step, points[i].ts - points[i - 1].ts)
+  return Math.min(15, Math.max(3, Math.round(420 / step) | 1))
 }
 
 /**

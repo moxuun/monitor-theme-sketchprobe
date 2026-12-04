@@ -4,13 +4,33 @@ import type { RoughGenerator } from "roughjs/bin/generator"
 
 import { cx } from "@/lib/cx"
 import { generator, pathStyle, seedOf, toPaths, wobbleFactor } from "@/sketch/core"
-import { bar, frame, penCircle, rule } from "@/sketch/shapes"
+import { barFill, barTrack, frame, penCircle, rule } from "@/sketch/shapes"
 
 const WobbleContext = createContext(2)
 
-/** Carries the operator's `wobble` setting down to every shape. */
+/**
+ * Carries the operator's `wobble` setting down to every shape, and mounts one
+ * shared `<defs>` sheet for the displacement filters used by flags and distro
+ * stamps so fifty cards do not rasterise fifty identical turbulence textures.
+ */
 export function SketchProvider({ wobble, children }: { wobble: number; children: ReactNode }) {
-  return <WobbleContext.Provider value={wobble}>{children}</WobbleContext.Provider>
+  return (
+    <WobbleContext.Provider value={wobble}>
+      <svg className="sketch-defs" width="0" height="0" aria-hidden="true" focusable="false">
+        <defs>
+          <filter id="sketch-flag-warp" x="-12%" y="-12%" width="124%" height="124%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.06 0.09" numOctaves="2" seed="11" result="warp" />
+            <feDisplacementMap in="SourceGraphic" in2="warp" scale="2" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+          <filter id="sketch-os-warp" x="-15%" y="-15%" width="130%" height="130%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.07 0.1" numOctaves="2" seed="17" result="warp" />
+            <feDisplacementMap in="SourceGraphic" in2="warp" scale="1.8" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </defs>
+      </svg>
+      {children}
+    </WobbleContext.Provider>
+  )
 }
 
 /** The wobble multiplier for the shapes in this subtree. */
@@ -170,7 +190,13 @@ export function SketchBox({
   )
 }
 
-/** A meter: an empty track with a value shaded into it in pencil. */
+/**
+ * A meter: an empty track with a value shaded into it.
+ *
+ * The track outline and the fill are memoised separately, and the fill width is
+ * snapped to half a pixel: steady metrics (disk, memory, quota) do zero rough.js
+ * work across live pushes, and a moving metric never redraws its outer track.
+ */
 export function SketchBar({
   value,
   color,
@@ -184,15 +210,34 @@ export function SketchBar({
   className?: string
   height?: number
 }) {
+  const [ref, [w, h]] = useBoxSize<SVGSVGElement>()
   const factor = usePenFactor()
   const seed = useSketchSeed(seedKey)
+
+  const iw = Math.max(0, w - 2)
+  const clamped = Math.min(1, Math.max(0, value))
+  const body = Math.round(iw * clamped * 2) / 2
+
+  const trackPaths = useMemo(
+    () => (w > 0 && h > 0 ? toPaths(barTrack(generator, w, h, { factor, seed })) : []),
+    [w, h, factor, seed],
+  )
+  const fillPaths = useMemo(() => {
+    if (w <= 0 || h <= 0) return []
+    const drawn = barFill(generator, h, body, { factor, seed, color })
+    return drawn ? toPaths(drawn) : []
+  }, [w > 0, h, body, factor, seed, color])
+
   return (
     <div className={cx("sketch-bar", className)} style={{ height }}>
-      <SketchSvg
-        seed={seed}
-        revision={`${factor}|${color}|${value}`}
-        render={(gen, w, h, s) => bar(gen, w, h, value, { factor, seed: s, color })}
-      />
+      <svg ref={ref} className="sketch-layer" viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false">
+        {fillPaths.map((p, i) => (
+          <path key={`f${i}`} d={p.d} style={pathStyle(p)} />
+        ))}
+        {trackPaths.map((p, i) => (
+          <path key={`t${i}`} d={p.d} style={pathStyle(p)} />
+        ))}
+      </svg>
     </div>
   )
 }
